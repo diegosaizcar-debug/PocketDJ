@@ -94,6 +94,7 @@ private fun PocketDjScreen() {
     var crossfader by remember { mutableFloatStateOf(0.5f) }
     var midiDevices by remember { mutableStateOf(emptyList<String>()) }
     var usbDevices by remember { mutableStateOf(emptyList<String>()) }
+    var lastMidiEvent by remember { mutableStateOf("Esperando eventos MIDI") }
 
     DisposableEffect(deckA, deckB) {
         onDispose {
@@ -156,6 +157,12 @@ private fun PocketDjScreen() {
         usbDevices = usbManager?.deviceList?.values?.map { device ->
             "${device.manufacturerName ?: "USB"} ${device.productName ?: "device"}"
         } ?: emptyList()
+    }
+
+    DisposableEffect(context) {
+        val monitor = MidiInputMonitor(context) { event -> lastMidiEvent = event }
+        monitor.start()
+        onDispose { monitor.stop() }
     }
 
     LaunchedEffect(Unit) { refreshDevices() }
@@ -236,7 +243,7 @@ private fun PocketDjScreen() {
                 val deviceSummary = (midiDevices + usbDevices).distinct().joinToString().ifBlank {
                     "Conecta tu Hercules por USB OTG"
                 }
-                Text(deviceSummary, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(lastMidiEvent.ifBlank { deviceSummary }, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
