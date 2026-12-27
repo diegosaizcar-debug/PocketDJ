@@ -55,7 +55,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
 
@@ -78,7 +77,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun PocketDjScreen() {
     val context = LocalContext.current
@@ -104,10 +102,13 @@ private fun PocketDjScreen() {
         }
     }
 
+    LaunchedEffect(crossfader) {
+        deckA.volume = 1f - crossfader
+        deckB.volume = crossfader
+    }
+
     LaunchedEffect(deckA, deckB) {
         while (true) {
-            deckA.volume = 1f - crossfader
-            deckB.volume = crossfader
             deckAPlaying = deckA.isPlaying
             deckBPlaying = deckB.isPlaying
             deckAPosition = deckA.currentPosition.coerceAtLeast(0L)
