@@ -92,6 +92,9 @@ private class MidiStreamParser {
             if (receivedData == 0) {
                 firstData = value and 0x7F
                 receivedData = 1
+                if (expectedData == 1 && currentStatus in 0x80..0xEF) {
+                    events += createEvent(currentStatus, firstData, 0)
+                }
             } else {
                 val secondData = value and 0x7F
                 receivedData = 2
