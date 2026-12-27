@@ -23,6 +23,121 @@ data class MidiInputEvent(
     val isLearnable: Boolean get() = kind == "NoteOn" || kind == "CC"
 }
 
+/**
+ * Decodes the MIDI byte stream. MIDI messages may be split across callbacks,
+ * and channel messages may use running status, so parsing must retain state.
+ */
+private class MidiStreamParser {
+    private var runningStatus = 0
+    private var currentStatus = 0
+    private var expectedData = 0
+    private var receivedData = 0
+    private var firstData = 0
+    private var inSysEx = false
+
+    @Synchronized
+    fun feed(bytes: ByteArray, offset: Int, count: Int): List<MidiInputEvent> {
+        val events = mutableListOf<MidiInputEvent>()
+        val end = offset + count
+        for (index in offset until end) {
+            val value = bytes[index].toInt() and 0xFF
+
+            // Real-time bytes can appear anywhere, including inside SysEx.
+            if (value >= 0xF8) continue
+
+            if (value >= 0x80) {
+                when {
+                    value in 0x80..0xEF -> {
+                        inSysEx = false
+                        runningStatus = value
+                        beginMessage(value)
+                    }
+                    value == 0xF0 -> {
+                        runningStatus = 0
+                        currentStatus = 0
+                        expectedData = 0
+                        receivedData = 0
+                        inSysEx = true
+                    }
+                    value == 0xF7 -> {
+                        inSysEx = false
+                        currentStatus = 0
+                        expectedData = 0
+                        receivedData = 0
+                    }
+                    else -> {
+                        // System Common messages cancel running status.
+                        runningStatus = 0
+                        inSysEx = false
+                        when (value) {
+                            0xF1, 0xF3 -> beginMessage(value, 1)
+                            0xF2 -> beginMessage(value, 2)
+                            else -> {
+                                currentStatus = 0
+                                expectedData = 0
+                                receivedData = 0
+                            }
+                        }
+                    }
+                }
+                continue
+            }
+
+            if (inSysEx) continue
+            if (currentStatus == 0) {
+                if (runningStatus == 0) continue
+                beginMessage(runningStatus)
+            }
+
+            if (receivedData == 0) {
+                firstData = value and 0x7F
+                receivedData = 1
+            } else {
+                val secondData = value and 0x7F
+                receivedData = 2
+                if (currentStatus in 0x80..0xEF) {
+                    events += createEvent(currentStatus, firstData, secondData)
+                }
+            }
+
+            if (receivedData >= expectedData) {
+                if (runningStatus != 0) beginMessage(runningStatus)
+                else {
+                    currentStatus = 0
+                    expectedData = 0
+                    receivedData = 0
+                }
+            }
+        }
+        return events
+    }
+
+    private fun beginMessage(status: Int, systemLength: Int? = null) {
+        currentStatus = status
+        expectedData = systemLength ?: when (status and 0xF0) {
+            0xC0, 0xD0 -> 1
+            else -> 2
+        }
+        receivedData = 0
+    }
+
+    private fun createEvent(status: Int, data1: Int, data2: Int): MidiInputEvent {
+        val command = status and 0xF0
+        val channel = (status and 0x0F) + 1
+        val kind = when (command) {
+            0x80 -> "NoteOff"
+            0x90 -> if (data2 == 0) "NoteOff" else "NoteOn"
+            0xA0 -> "Aftertouch"
+            0xB0 -> "CC"
+            0xC0 -> "Program"
+            0xD0 -> "ChannelPressure"
+            0xE0 -> "PitchBend"
+            else -> "MIDI"
+        }
+        return MidiInputEvent(kind, channel, data1, data2, command)
+    }
+}
+
 class MidiInputMonitor(
     context: Context,
     private val onEvent: (String) -> Unit,
@@ -33,39 +148,19 @@ class MidiInputMonitor(
     private val handler = Handler(Looper.getMainLooper())
     private val devices = ConcurrentHashMap<Int, MidiDevice>()
     private val ports = ConcurrentHashMap<Int, MutableList<MidiOutputPort>>()
+    private val pendingDevices = ConcurrentHashMap.newKeySet<Int>()
+    private val parser = MidiStreamParser()
     @Volatile private var closed = false
 
     private val receiver = object : MidiReceiver() {
         override fun onSend(msg: ByteArray, offset: Int, count: Int, timestamp: Long) {
-            var index = offset
-            val end = offset + count
-            while (index < end) {
-                val status = msg[index].toInt() and 0xFF
-                if (status >= 0xF0) break
-                val command = status and 0xF0
-                val channel = (status and 0x0F) + 1
-                val dataLength = if (command == 0xC0 || command == 0xD0) 1 else 2
-                if (index + dataLength >= end) break
-                val data1 = msg[index + 1].toInt() and 0x7F
-                val data2 = if (dataLength == 2) msg[index + 2].toInt() and 0x7F else 0
-                val kind = when (command) {
-                    0x80 -> "NoteOff"
-                    0x90 -> if (data2 == 0) "NoteOff" else "NoteOn"
-                    0xA0 -> "Aftertouch"
-                    0xB0 -> "CC"
-                    0xC0 -> "Program"
-                    0xD0 -> "ChannelPressure"
-                    0xE0 -> "PitchBend"
-                    else -> "MIDI"
-                }
-                val event = MidiInputEvent(kind, channel, data1, data2, command)
+            parser.feed(msg, offset, count).forEach { event ->
                 handler.post {
                     if (!closed) {
                         onEvent(event.label)
                         onMidiMessage(event)
                     }
                 }
-                index += dataLength + 1
             }
         }
     }
@@ -85,10 +180,14 @@ class MidiInputMonitor(
     }
 
     private fun attach(info: MidiDeviceInfo) {
-        if (closed || manager == null || devices.containsKey(info.id)) return
+        if (closed || manager == null || devices.containsKey(info.id) || !pendingDevices.add(info.id)) return
         val outputPorts = info.ports.filter { it.type == MidiDeviceInfo.PortInfo.TYPE_OUTPUT }
-        if (outputPorts.isEmpty()) return
+        if (outputPorts.isEmpty()) {
+            pendingDevices.remove(info.id)
+            return
+        }
         manager.openDevice(info, { device ->
+            pendingDevices.remove(info.id)
             if (device == null) {
                 handler.post { if (!closed) onEvent("No se pudo abrir MIDI") }
                 return@openDevice
@@ -117,6 +216,7 @@ class MidiInputMonitor(
     }
 
     private fun detach(id: Int) {
+        pendingDevices.remove(id)
         ports.remove(id)?.forEach { runCatching { it.close() } }
         devices.remove(id)?.let { runCatching { it.close() } }
         handler.post {
@@ -130,6 +230,7 @@ class MidiInputMonitor(
     fun stop() {
         closed = true
         manager?.unregisterDeviceCallback(callback)
+        pendingDevices.clear()
         ports.keys.toList().forEach { id ->
             ports.remove(id)?.forEach { runCatching { it.close() } }
             devices.remove(id)?.let { runCatching { it.close() } }
