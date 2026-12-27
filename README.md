@@ -2,12 +2,13 @@
 
 PocketDJ is an Android DJ-app prototype for landscape phones, with a custom blue/orange dual-deck interface and a USB-MIDI compatibility path focused on Hercules DJ controllers.
 
-## Current status — 0.4.2
+## Current status — 0.5.0
 
 ### Implemented in the app
 - Landscape dual-deck interface built with Kotlin and Jetpack Compose.
 - Independent audio players for Deck A and Deck B using AndroidX Media3 ExoPlayer.
 - Load an audio file into either deck using Android's document picker.
+- Persistent in-app audio library: add multiple audio files, reopen saved entries, load a track directly into Deck A or B, and remove entries. Access is retained where the document provider supports persistable URI permissions.
 - Play/pause, return-to-start CUE, and seek within each loaded track.
 - Crossfader changes the relative deck output volumes.
 - Android MIDI device discovery and MIDI input monitoring.
@@ -25,6 +26,7 @@ PocketDJ is an Android DJ-app prototype for landscape phones, with a custom blue
 - USB audio support, latency, and independent headphone routing vary by phone and controller and must be tested on real hardware.
 
 ### Not implemented / not verified
+- SoundCloud mixing integration: not implemented. SoundCloud's public API guidance excludes mixing its catalogue with other content; an approved exception or license would be needed before adding catalogue-to-deck playback. See [SoundCloud API guidance](https://help.soundcloud.com/hc/en-us/articles/115003446727-SoundCloud-Public-APIs) and [API terms](https://developers.soundcloud.com/docs/api/terms-of-use/).
 - Verified jog wheel, pad, pitch-fader, and LED mappings. MIDI Learn currently supports Note On buttons for Play/Cue and CC for the crossfader; jog scratching and pitch control are not implemented.
 - Low-latency scratching, pitch control, beat sync, loops, hot cues, EQ, filters, and waveform analysis.
 - Independent headphone cue / split master output.
