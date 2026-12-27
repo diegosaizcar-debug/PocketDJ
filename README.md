@@ -2,13 +2,13 @@
 
 PocketDJ is an Android DJ-app prototype for landscape phones, with a custom blue/orange dual-deck interface and a USB-MIDI compatibility path focused on Hercules DJ controllers.
 
-## Current status — 0.5.0
+## Current status — 0.5.1
 
 ### Implemented in the app
 - Landscape dual-deck interface built with Kotlin and Jetpack Compose.
 - Independent audio players for Deck A and Deck B using AndroidX Media3 ExoPlayer.
 - Load an audio file into either deck using Android's document picker.
-- Persistent in-app audio library: add multiple audio files, reopen saved entries, load a track directly into Deck A or B, and remove entries. Access is retained where the document provider supports persistable URI permissions.
+- Persistent in-app audio library: add multiple audio files, search and sort saved entries, load a track directly into Deck A or B, and remove entries. Access is retained where the document provider supports persistable URI permissions.
 - Play/pause, return-to-start CUE, and seek within each loaded track.
 - Crossfader changes the relative deck output volumes.
 - Android MIDI device discovery and MIDI input monitoring.
