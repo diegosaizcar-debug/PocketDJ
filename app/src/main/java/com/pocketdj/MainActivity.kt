@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -107,6 +108,7 @@ private fun PocketDjScreen() {
     var midiMappings by remember { mutableStateOf(loadMidiMappings(context)) }
     var libraryTracks by remember { mutableStateOf(loadLibraryTracks(context)) }
     var showLibrary by remember { mutableStateOf(false) }
+    var librarySearch by remember { mutableStateOf("") }
 
     DisposableEffect(deckA, deckB) {
         onDispose {
@@ -356,10 +358,11 @@ private fun PocketDjScreen() {
         AlertDialog(
             onDismissRequest = { showLibrary = false },
             containerColor = Panel,
-            title = { Text("BIBLIOTECA MUSICAL", color = White, fontWeight = FontWeight.Black) },
+            title = { Text("BIBLIOTECA MUSICAL · " + libraryTracks.size, color = White, fontWeight = FontWeight.Black) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Tus archivos de audio guardados en PocketDJ", color = Muted, fontSize = 11.sp)
+                    Text("Busca y carga tus archivos directamente en cualquiera de los decks.", color = Muted, fontSize = 11.sp)
+                    OutlinedTextField(value = librarySearch, onValueChange = { librarySearch = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Buscar canción", color = Muted) })
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { addLibraryTracks.launch(arrayOf("audio/*")) },
@@ -369,8 +372,10 @@ private fun PocketDjScreen() {
                     if (libraryTracks.isEmpty()) {
                         Text("La biblioteca está vacía. Añade archivos de audio desde tu teléfono.", color = Muted)
                     } else {
+                        val visibleTracks = libraryTracks.filter { it.name.contains(librarySearch.trim(), ignoreCase = true) }.sortedBy { it.name.lowercase() }
+                        if (visibleTracks.isEmpty()) Text("No hay canciones que coincidan con la búsqueda.", color = Muted, fontSize = 12.sp)
                         LazyColumn(modifier = Modifier.height(280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(libraryTracks, key = { it.uri.toString() }) { track ->
+                            items(visibleTracks, key = { it.uri.toString() }) { track ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth().background(PanelRaised, RoundedCornerShape(8.dp)).padding(7.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -397,7 +402,7 @@ private fun PocketDjScreen() {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showLibrary = false }) { Text("CERRAR", color = White) }
+                TextButton(onClick = { showLibrary = false; librarySearch = "" }) { Text("CERRAR", color = White) }
             }
         )
     }
