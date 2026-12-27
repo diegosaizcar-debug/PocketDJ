@@ -175,8 +175,7 @@ private fun PocketDjScreen() {
         ) {
             val updated = midiMappings.filterValues { it != pending } + (event.signature to pending)
             midiMappings = updated
-            context.getSharedPreferences("pocketdj_midi", Context.MODE_PRIVATE).edit()
-                .putString(event.signature, pending).apply()
+            saveMidiMappings(context, updated)
             learningAction = null
             lastMidiEvent = "Asignado: ${actionLabel(pending)} ← ${event.label}"
         } else {
@@ -324,6 +323,14 @@ private fun PocketDjScreen() {
                 Text(lastMidiEvent.ifBlank { deviceSummary }, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+}
+
+private fun saveMidiMappings(context: Context, mappings: Map<String, String>) {
+    context.getSharedPreferences("pocketdj_midi", Context.MODE_PRIVATE).edit().apply {
+        clear()
+        mappings.forEach { (signature, action) -> putString(signature, action) }
+        apply()
     }
 }
 
