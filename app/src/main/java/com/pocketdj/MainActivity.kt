@@ -96,7 +96,7 @@ private fun PocketDjScreen() {
     var midiDevices by remember { mutableStateOf(emptyList<String>()) }
     var usbDevices by remember { mutableStateOf(emptyList<String>()) }
     var herculesDevices by remember { mutableStateOf(emptyList<String>()) }
-    var lastMidiEvent by remember { mutableStateOf("Esperando eventos MIDI") }
+    var lastMidiEvent by remember { mutableStateOf("") }
     var learningAction by remember { mutableStateOf<String?>(null) }
     var midiMappings by remember { mutableStateOf(loadMidiMappings(context)) }
 
