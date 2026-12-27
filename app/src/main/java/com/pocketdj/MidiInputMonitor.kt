@@ -10,7 +10,11 @@ import android.os.Handler
 import android.os.Looper
 import java.util.concurrent.ConcurrentHashMap
 
-class MidiInputMonitor(context: Context, private val onEvent: (String) -> Unit) {
+class MidiInputMonitor(
+    context: Context,
+    private val onEvent: (String) -> Unit,
+    private val onDevicesChanged: () -> Unit = {}
+) {
     private val manager = context.getSystemService(Context.MIDI_SERVICE) as? MidiManager
     private val handler = Handler(Looper.getMainLooper())
     private val devices = ConcurrentHashMap<Int, MidiDevice>()
@@ -79,7 +83,10 @@ class MidiInputMonitor(context: Context, private val onEvent: (String) -> Unit) 
             }
             ports[info.id] = opened
             handler.post {
-                if (!closed) onEvent("MIDI conectado: " + (info.properties.getString(MidiDeviceInfo.PROPERTY_NAME) ?: "Controlador"))
+                if (!closed) {
+                    onEvent("MIDI conectado: " + (info.properties.getString(MidiDeviceInfo.PROPERTY_NAME) ?: "Controlador"))
+                    onDevicesChanged()
+                }
             }
         }, handler)
     }
@@ -87,7 +94,12 @@ class MidiInputMonitor(context: Context, private val onEvent: (String) -> Unit) 
     private fun detach(id: Int) {
         ports.remove(id)?.forEach { runCatching { it.close() } }
         devices.remove(id)?.let { runCatching { it.close() } }
-        handler.post { if (!closed) onEvent("Dispositivo MIDI desconectado") }
+        handler.post {
+            if (!closed) {
+                onEvent("Dispositivo MIDI desconectado")
+                onDevicesChanged()
+            }
+        }
     }
 
     fun stop() {
