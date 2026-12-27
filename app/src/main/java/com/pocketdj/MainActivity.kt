@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,6 +35,8 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -67,6 +71,8 @@ private val Orange = Color(0xFFFF8A24)
 private val Muted = Color(0xFF91A0B4)
 private val White = Color(0xFFF4F7FB)
 
+private data class LibraryTrack(val uri: Uri, val name: String)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,6 +105,8 @@ private fun PocketDjScreen() {
     var lastMidiEvent by remember { mutableStateOf("") }
     var learningAction by remember { mutableStateOf<String?>(null) }
     var midiMappings by remember { mutableStateOf(loadMidiMappings(context)) }
+    var libraryTracks by remember { mutableStateOf(loadLibraryTracks(context)) }
+    var showLibrary by remember { mutableStateOf(false) }
 
     DisposableEffect(deckA, deckB) {
         onDispose {
@@ -137,6 +145,24 @@ private fun PocketDjScreen() {
         player.prepare()
         player.pause()
         player.seekTo(0L)
+    }
+
+    val addLibraryTracks = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { uri ->
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) {
+                // Keep the track for this session even if its provider cannot persist access.
+            }
+        }
+        val merged = (libraryTracks + uris.map { LibraryTrack(it, getDisplayName(context, it)) })
+            .distinctBy { it.uri.toString() }
+        libraryTracks = merged
+        saveLibraryTracks(context, merged)
+        showLibrary = true
     }
 
     val pickDeckA = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -226,6 +252,7 @@ private fun PocketDjScreen() {
                 Text("DJ", color = Blue, fontSize = 22.sp, fontWeight = FontWeight.Black)
                 Spacer(Modifier.width(14.dp))
                 Text("DUAL DECK AUDIO · BETA", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Button(onClick = { showLibrary = true }, colors = ButtonDefaults.buttonColors(containerColor = PanelRaised)) { Text("BIBLIOTECA", color = White, fontSize = 10.sp) }
                 Spacer(Modifier.weight(1f))
                 Text("HERCULES: ${herculesDevices.size} · MIDI: ${midiDevices.size}", color = Muted, fontSize = 11.sp)
                 Button(
@@ -324,6 +351,73 @@ private fun PocketDjScreen() {
             }
         }
     }
+
+    if (showLibrary) {
+        AlertDialog(
+            onDismissRequest = { showLibrary = false },
+            containerColor = Panel,
+            title = { Text("BIBLIOTECA MUSICAL", color = White, fontWeight = FontWeight.Black) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Tus archivos de audio guardados en PocketDJ", color = Muted, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { addLibraryTracks.launch(arrayOf("audio/*")) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Blue)
+                        ) { Text("AÑADIR CANCIONES", color = Color.Black, fontWeight = FontWeight.Bold) }
+                    }
+                    if (libraryTracks.isEmpty()) {
+                        Text("La biblioteca está vacía. Añade archivos de audio desde tu teléfono.", color = Muted)
+                    } else {
+                        LazyColumn(modifier = Modifier.height(280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(libraryTracks, key = { it.uri.toString() }) { track ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().background(PanelRaised, RoundedCornerShape(8.dp)).padding(7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(track.name, color = White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = {
+                                        loadTrack(deckA, track.uri)
+                                        deckATrack = track.name
+                                        showLibrary = false
+                                    }) { Text("A", color = Blue, fontWeight = FontWeight.Black) }
+                                    TextButton(onClick = {
+                                        loadTrack(deckB, track.uri)
+                                        deckBTrack = track.name
+                                        showLibrary = false
+                                    }) { Text("B", color = Orange, fontWeight = FontWeight.Black) }
+                                    TextButton(onClick = {
+                                        libraryTracks = libraryTracks.filterNot { it.uri == track.uri }
+                                        saveLibraryTracks(context, libraryTracks)
+                                    }) { Text("×", color = Muted) }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLibrary = false }) { Text("CERRAR", color = White) }
+            }
+        )
+    }
+}
+
+private fun saveLibraryTracks(context: Context, tracks: List<LibraryTrack>) {
+    context.getSharedPreferences("pocketdj_library", Context.MODE_PRIVATE).edit()
+        .putStringSet("uris", tracks.map { it.uri.toString() }.toSet())
+        .apply()
+}
+
+private fun loadLibraryTracks(context: Context): List<LibraryTrack> {
+    val uris = context.getSharedPreferences("pocketdj_library", Context.MODE_PRIVATE)
+        .getStringSet("uris", emptySet()).orEmpty()
+    return uris.mapNotNull { raw ->
+        runCatching {
+            val uri = Uri.parse(raw)
+            LibraryTrack(uri, getDisplayName(context, uri))
+        }.getOrNull()
+    }.sortedBy { it.name.lowercase() }
 }
 
 private fun saveMidiMappings(context: Context, mappings: Map<String, String>) {
