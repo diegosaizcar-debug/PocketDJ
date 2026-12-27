@@ -164,10 +164,45 @@ private fun PocketDjScreen() {
         }
     }
 
+    val midiHandler: (MidiInputEvent) -> Unit = { event ->
+        val pending = learningAction
+        if (pending != null && event.isLearnable &&
+            (pending == "CROSSFADER" && event.kind == "CC" ||
+             pending != "CROSSFADER" && event.kind == "NoteOn")
+        ) {
+            val updated = midiMappings.filterValues { it != pending } + (event.signature to pending)
+            midiMappings = updated
+            context.getSharedPreferences("pocketdj_midi", Context.MODE_PRIVATE).edit()
+                .putString(event.signature, pending).apply()
+            learningAction = null
+            lastMidiEvent = "Asignado: ${actionLabel(pending)} ← ${event.label}"
+        } else {
+            when (midiMappings[event.signature]) {
+                "PLAY_A" -> if (event.isButtonPress) {
+                    if (deckA.isPlaying) deckA.pause() else if (deckA.mediaItemCount > 0) deckA.play()
+                }
+                "CUE_A" -> if (event.isButtonPress && deckA.mediaItemCount > 0) {
+                    deckA.pause(); deckA.seekTo(0L)
+                }
+                "PLAY_B" -> if (event.isButtonPress) {
+                    if (deckB.isPlaying) deckB.pause() else if (deckB.mediaItemCount > 0) deckB.play()
+                }
+                "CUE_B" -> if (event.isButtonPress && deckB.mediaItemCount > 0) {
+                    deckB.pause(); deckB.seekTo(0L)
+                }
+                "CROSSFADER" -> if (event.kind == "CC") {
+                    crossfader = event.data2 / 127f
+                }
+            }
+        }
+    }
+    val currentMidiHandler by rememberUpdatedState(midiHandler)
+
     DisposableEffect(context) {
         val monitor = MidiInputMonitor(
             context,
             onEvent = { event -> lastMidiEvent = event },
+            onMidiMessage = { event -> currentMidiHandler(event) },
             onDevicesChanged = { refreshDevices() }
         )
         monitor.start()
@@ -196,6 +231,37 @@ private fun PocketDjScreen() {
                     colors = ButtonDefaults.buttonColors(containerColor = PanelRaised)
                 ) {
                     androidx.compose.material3.Icon(Icons.Default.Refresh, contentDescription = "Actualizar dispositivos")
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (learningAction != null) "PULSA EN HERCULES: ${actionLabel(learningAction!!)}" else "MIDI LEARN",
+                    color = if (learningAction != null) Orange else Muted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.weight(1f))
+                listOf("PLAY_A", "CUE_A", "PLAY_B", "CUE_B", "CROSSFADER").forEach { action ->
+                    val assigned = midiMappings.values.count { it == action }
+                    Button(
+                        onClick = { learningAction = action },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (learningAction == action) Orange else PanelRaised
+                        ),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            "${actionLabel(action)} ${if (assigned > 0) "✓" else "+"}",
+                            color = White,
+                            fontSize = 8.sp,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 
@@ -243,7 +309,7 @@ private fun PocketDjScreen() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "HERCULES: detección automática · mapeos físicos aún por verificar · audio USB según móvil",
+                    "MIDI LEARN: asigna PLAY/CUE de ambos decks y crossfader · jog/pitch aún pendientes",
                     color = Muted,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium
@@ -256,6 +322,22 @@ private fun PocketDjScreen() {
             }
         }
     }
+}
+
+private fun loadMidiMappings(context: Context): Map<String, String> {
+    return context.getSharedPreferences("pocketdj_midi", Context.MODE_PRIVATE)
+        .all.mapNotNull { (key, value) ->
+            (value as? String)?.let { key to it }
+        }.toMap()
+}
+
+private fun actionLabel(action: String): String = when (action) {
+    "PLAY_A" -> "A PLAY"
+    "CUE_A" -> "A CUE"
+    "PLAY_B" -> "B PLAY"
+    "CUE_B" -> "B CUE"
+    "CROSSFADER" -> "XFADER"
+    else -> action
 }
 
 private fun getDisplayName(context: Context, uri: Uri): String {
