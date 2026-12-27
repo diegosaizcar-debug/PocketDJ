@@ -1,8 +1,8 @@
 # PocketDJ
 
-PocketDJ is an Android DJ-app prototype for landscape phones, with a custom blue/orange dual-deck interface and a planned USB-MIDI workflow for the Hercules DJControl Inpulse 200 MK3.
+PocketDJ is an Android DJ-app prototype for landscape phones, with a custom blue/orange dual-deck interface and a USB-MIDI compatibility path focused on Hercules DJ controllers.
 
-## Current status — 0.2.0
+## Current status — 0.3.0
 
 ### Implemented in the app
 - Landscape dual-deck interface built with Kotlin and Jetpack Compose.
@@ -10,21 +10,30 @@ PocketDJ is an Android DJ-app prototype for landscape phones, with a custom blue
 - Load an audio file into either deck using Android's document picker.
 - Play/pause, return-to-start CUE, and seek within each loaded track.
 - Crossfader changes the relative deck output volumes.
-- Basic USB and Android MIDI device enumeration.
+- Android MIDI device discovery and MIDI input monitoring.
+- Initial Hercules family recognition using MIDI device names and the Hercules/Guillemot USB vendor ID.
+- Device list refresh when Android reports a MIDI controller being connected or removed.
+
+### Compatibility approach
+- Target: Android phones that support the required Android MIDI APIs.
+- Connection: USB OTG / USB host support is required for wired USB controllers.
+- Controller focus: Hercules DJControl families, starting with the Inpulse 200 MK3.
+- Recognition is not the same as a working control mapping. Each controller model must have its MIDI messages captured and its controls mapped and tested.
+- USB audio support, latency, and independent headphone routing vary by phone and controller and must be tested on real hardware.
 
 ### Not implemented / not verified
-- Hercules button, jog wheel, pad, pitch-fader, and LED mapping.
+- Verified Hercules button, jog wheel, pad, pitch-fader, and LED mappings.
 - Low-latency scratching, pitch control, beat sync, loops, hot cues, EQ, filters, and waveform analysis.
 - Independent headphone cue / split master output.
-- Audio interface compatibility and stable simultaneous output on the OPPO Reno12 F.
+- Stable simultaneous audio output across different Android phone models.
 - A release APK and a verified successful build.
 
 ## Target setup
-- Phone: OPPO Reno12 F (Android)
-- Controller: Hercules DJControl Inpulse 200 MK3
+- First test phone: OPPO Reno12 F (Android)
+- First test controller: Hercules DJControl Inpulse 200 MK3
 - Orientation: landscape
 - Deck colors: A = electric blue, B = orange
-- Input: touchscreen and USB-MIDI (planned)
+- Input: touchscreen and USB-MIDI
 
 ## Build
 Open this repository in Android Studio, allow Gradle sync, then run the `app` configuration on an Android device or emulator.
