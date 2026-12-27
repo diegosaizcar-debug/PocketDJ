@@ -17,7 +17,7 @@ object HerculesDeviceProfiles {
         Profile("inpulse-200", "Hercules DJControl Inpulse 200", listOf("inpulse 200")),
         Profile("inpulse-300", "Hercules DJControl Inpulse 300 family", listOf("inpulse 300")),
         Profile("inpulse-500", "Hercules DJControl Inpulse 500", listOf("inpulse 500")),
-        Profile("inpulse- T7", "Hercules DJControl T7", listOf("djcontrol t7", "hercules t7")),
+        Profile("inpulse-t7", "Hercules DJControl T7", listOf("djcontrol t7", "hercules t7")),
         Profile("starlight", "Hercules DJControl Starlight", listOf("starlight")),
         Profile("djcontrol-mix", "Hercules DJControl Mix family", listOf("djcontrol mix")),
         Profile("p32", "Hercules P32", listOf("p32"))
