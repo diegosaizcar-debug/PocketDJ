@@ -94,6 +94,7 @@ private fun PocketDjScreen() {
     var crossfader by remember { mutableFloatStateOf(0.5f) }
     var midiDevices by remember { mutableStateOf(emptyList<String>()) }
     var usbDevices by remember { mutableStateOf(emptyList<String>()) }
+    var herculesDevices by remember { mutableStateOf(emptyList<String>()) }
     var lastMidiEvent by remember { mutableStateOf("Esperando eventos MIDI") }
 
     DisposableEffect(deckA, deckB) {
@@ -155,12 +156,20 @@ private fun PocketDjScreen() {
         } ?: emptyList()
         val usbManager = context.getSystemService(Context.USB_SERVICE) as? UsbManager
         usbDevices = usbManager?.deviceList?.values?.map { device ->
-            "${device.manufacturerName ?: "USB"} ${device.productName ?: "device"}"
+            val label = "${device.manufacturerName ?: "USB"} ${device.productName ?: "device"}"
+            if (HerculesDeviceProfiles.isHerculesUsb(device.vendorId)) "Hercules · $label" else label
         } ?: emptyList()
+        herculesDevices = (midiDevices + usbDevices).distinct().filter {
+            HerculesDeviceProfiles.identify(it) != null
+        }
     }
 
     DisposableEffect(context) {
-        val monitor = MidiInputMonitor(context) { event -> lastMidiEvent = event }
+        val monitor = MidiInputMonitor(
+            context,
+            onEvent = { event -> lastMidiEvent = event },
+            onDevicesChanged = { refreshDevices() }
+        )
         monitor.start()
         onDispose { monitor.stop() }
     }
@@ -181,7 +190,7 @@ private fun PocketDjScreen() {
                 Spacer(Modifier.width(14.dp))
                 Text("DUAL DECK AUDIO · BETA", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                Text("MIDI: ${midiDevices.size} · USB: ${usbDevices.size}", color = Muted, fontSize = 11.sp)
+                Text("HERCULES: ${herculesDevices.size} · MIDI: ${midiDevices.size}", color = Muted, fontSize = 11.sp)
                 Button(
                     onClick = { refreshDevices() },
                     colors = ButtonDefaults.buttonColors(containerColor = PanelRaised)
@@ -234,15 +243,15 @@ private fun PocketDjScreen() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "AUDIO: reproducción dual básica · MIDI: detección solamente · EQ/CUE PHONES: pendientes",
+                    "HERCULES: detección automática · mapeos físicos aún por verificar · audio USB según móvil",
                     color = Muted,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.weight(1f))
-                val deviceSummary = (midiDevices + usbDevices).distinct().joinToString().ifBlank {
-                    "Conecta tu Hercules por USB OTG"
-                }
+                val deviceSummary = herculesDevices.joinToString { name ->
+                    HerculesDeviceProfiles.identify(name)?.displayName ?: name
+                }.ifBlank { "Conecta una Hercules compatible por USB OTG" }
                 Text(lastMidiEvent.ifBlank { deviceSummary }, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
